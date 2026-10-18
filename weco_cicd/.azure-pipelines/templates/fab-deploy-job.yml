@@ -1,0 +1,43 @@
+# One deployment job: sign in once, then `fab deploy` every workspace folder in order.
+# Approvals and the exclusive lock live on the Azure DevOps environment, not here.
+parameters:
+  - name: targetEnv
+    displayName: Environment key in config.yml (dev / pro / test)
+    type: string
+
+  - name: adoEnvironment
+    displayName: Azure DevOps environment (fabric-dev / fabric-pro)
+    type: string
+
+  - name: serviceConnection
+    type: string
+
+  - name: folders
+    displayName: Workspace folders under fabricRoot, in deployment order
+    type: object
+    default: [control, bronze, silver, gold]
+
+  - name: fabricRoot
+    type: string
+    default: fabric
+
+jobs:
+  - deployment: Deploy_${{ parameters.targetEnv }}
+    displayName: fab deploy (${{ parameters.targetEnv }})
+    pool:
+      vmImage: ubuntu-latest
+    environment: ${{ parameters.adoEnvironment }}
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - checkout: self
+            - template: fab-setup-steps.yml
+              parameters:
+                serviceConnection: ${{ parameters.serviceConnection }}
+            - ${{ each folder in parameters.folders }}:
+                - template: fab-deploy-steps.yml
+                  parameters:
+                    targetEnv: ${{ parameters.targetEnv }}
+                    configFile: ${{ parameters.fabricRoot }}/${{ folder }}/config.yml
+                    name: ${{ folder }}

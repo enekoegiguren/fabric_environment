@@ -1,0 +1,37 @@
+# Deploy one workspace folder to one environment with `fab deploy` (fabric-cicd
+# config deployment) and publish the log as a build artifact, also on failure.
+parameters:
+  - name: targetEnv
+    displayName: Environment key in config.yml (dev / pro / test)
+    type: string
+
+  - name: configFile
+    displayName: Path to the fabric-cicd config.yml, from the repo root
+    type: string
+
+  - name: name
+    displayName: Short name for the log and the artifact (e.g. the layer)
+    type: string
+
+steps:
+  - script: |
+      set -euo pipefail
+      config="${{ parameters.configFile }}"
+      env="${{ parameters.targetEnv }}"
+      if [ ! -f "$config" ]; then
+        echo "##vso[task.logissue type=error]Config file '$config' does not exist."
+        exit 1
+      fi
+
+      dir="$(Build.ArtifactStagingDirectory)/deploy-log/${{ parameters.name }}"
+      mkdir -p "$dir"
+      log="$dir/${env}-${{ parameters.name }}-$(Build.BuildId).log"
+      fab deploy --config "$config" --target_env "$env" --force 2>&1 | tee "$log"
+    displayName: fab deploy ${{ parameters.name }} (${{ parameters.targetEnv }})
+
+  - task: PublishPipelineArtifact@1
+    displayName: Publish deploy log ${{ parameters.name }}
+    condition: always()
+    inputs:
+      targetPath: $(Build.ArtifactStagingDirectory)/deploy-log/${{ parameters.name }}
+      artifact: deploy-log-${{ parameters.targetEnv }}-${{ parameters.name }}-$(System.JobAttempt)

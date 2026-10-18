@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "DataPipeline",
+    "displayName": "1.1 Load XLSX Incremental"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "9308e45b-1144-50cf-8616-dd9cefd13d76"
+  }
+}

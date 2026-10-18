@@ -1,0 +1,686 @@
+{
+  "properties": {
+    "activities": [
+      {
+        "name": "ListOfTables",
+        "type": "Lookup",
+        "dependsOn": [],
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "typeProperties": {
+          "source": {
+            "type": "LakehouseTableSource"
+          },
+          "datasetSettings": {
+            "type": "LakehouseTable",
+            "typeProperties": {
+              "table": "controltable_bronze"
+            },
+            "schema": [],
+            "linkedService": {
+              "name": "control_lakehouse",
+              "properties": {
+                "type": "Lakehouse",
+                "typeProperties": {
+                  "workspaceId": {
+                    "value": "@pipeline().libraryVariables.Environment_control_workspace_id",
+                    "type": "Expression"
+                  },
+                  "artifactId": {
+                    "value": "@pipeline().libraryVariables.Environment_control_lakehouse_id",
+                    "type": "Expression"
+                  },
+                  "rootFolder": "Tables"
+                },
+                "annotations": []
+              }
+            },
+            "annotations": []
+          },
+          "firstRowOnly": false
+        }
+      },
+      {
+        "name": "FilterTables",
+        "type": "Filter",
+        "dependsOn": [
+          {
+            "activity": "ListOfTables",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "items": {
+            "value": "@activity('ListOfTables').output.value",
+            "type": "Expression"
+          },
+          "condition": {
+            "value": "@and(\n    and(equals(item().active, 1), equals(item().connection_type, 'Lakehouse Files')),\n    and(\n        or(\n            empty(pipeline().parameters.tables),\n            or(\n                contains(pipeline().parameters.tables, item().table_name),\n                contains(pipeline().parameters.tables, item().destination_table_name)\n            )\n        ),\n        and(\n            or(empty(pipeline().parameters.source), equals(item().source_name, pipeline().parameters.source)),\n            or(empty(pipeline().parameters.orchestrator), contains(item().orchestrator, pipeline().parameters.orchestrator))\n        )\n    )\n)",
+            "type": "Expression"
+          }
+        }
+      },
+      {
+        "name": "Incremental",
+        "type": "Filter",
+        "dependsOn": [
+          {
+            "activity": "FilterTables",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "items": {
+            "value": "@activity('FilterTables').output.value",
+            "type": "Expression"
+          },
+          "condition": {
+            "value": "@equals(item().incremental, 1)",
+            "type": "Expression"
+          }
+        }
+      },
+      {
+        "name": "Full load",
+        "type": "Filter",
+        "dependsOn": [
+          {
+            "activity": "FilterTables",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "items": {
+            "value": "@activity('FilterTables').output.value",
+            "type": "Expression"
+          },
+          "condition": {
+            "value": "@not(equals(item().incremental, 1))",
+            "type": "Expression"
+          }
+        }
+      },
+      {
+        "name": "Incremental_Condition",
+        "type": "IfCondition",
+        "dependsOn": [
+          {
+            "activity": "Incremental",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "expression": {
+            "value": "@greater(activity('Incremental').output.FilteredItemsCount, 0)",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [
+            {
+              "name": "Incremental_Check",
+              "type": "TridentNotebook",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureInput": false,
+                "secureOutput": false
+              },
+              "typeProperties": {
+                "notebookId": "5c4c3fd6-c187-5e22-867c-e497146eafbc",
+                "workspaceId": "00000000-0000-0000-0000-000000000000",
+                "parameters": {
+                  "rows_json": {
+                    "value": {
+                      "value": "@string(activity('Incremental').output.value)",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "mode": {
+                    "value": "check",
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "name": "Set incremental_result",
+              "type": "SetVariable",
+              "dependsOn": [
+                {
+                  "activity": "Incremental_Check",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "secureInput": false,
+                "secureOutput": false
+              },
+              "typeProperties": {
+                "variableName": "incremental_result",
+                "value": {
+                  "value": "@activity('Incremental_Check').output.result.exitValue",
+                  "type": "Expression"
+                }
+              }
+            }
+          ],
+          "ifFalseActivities": []
+        }
+      },
+      {
+        "name": "Incremental_Ready",
+        "type": "Filter",
+        "dependsOn": [
+          {
+            "activity": "Incremental_Condition",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "items": {
+            "value": "@activity('Incremental').output.value",
+            "type": "Expression"
+          },
+          "condition": {
+            "value": "@contains(json(variables('incremental_result')).ready, item().destination_table_name)",
+            "type": "Expression"
+          }
+        }
+      },
+      {
+        "name": "Overwrite",
+        "type": "Filter",
+        "dependsOn": [
+          {
+            "activity": "Full load",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          },
+          {
+            "activity": "Incremental_Ready",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "items": {
+            "value": "@union(activity('Full load').output.value, activity('Incremental_Ready').output.value)",
+            "type": "Expression"
+          },
+          "condition": {
+            "value": "@equals(toLower(trim(item().table_action)), 'overwrite')",
+            "type": "Expression"
+          }
+        }
+      },
+      {
+        "name": "Append",
+        "type": "Filter",
+        "dependsOn": [
+          {
+            "activity": "Full load",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          },
+          {
+            "activity": "Incremental_Ready",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "items": {
+            "value": "@union(activity('Full load').output.value, activity('Incremental_Ready').output.value)",
+            "type": "Expression"
+          },
+          "condition": {
+            "value": "@equals(toLower(trim(item().table_action)), 'append')",
+            "type": "Expression"
+          }
+        }
+      },
+      {
+        "name": "ForEach_Overwrite",
+        "type": "ForEach",
+        "dependsOn": [
+          {
+            "activity": "Overwrite",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "isSequential": false,
+          "items": {
+            "value": "@activity('Overwrite').output.value",
+            "type": "Expression"
+          },
+          "activities": [
+            {
+              "name": "Overwrite_Copy",
+              "type": "Copy",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureInput": false,
+                "secureOutput": false
+              },
+              "typeProperties": {
+                "source": {
+                  "type": "ExcelSource",
+                  "additionalColumns": [
+                    {
+                      "name": "source_file",
+                      "value": {
+                        "value": "@concat(item().source_folder, '/', item().source_file_name)",
+                        "type": "Expression"
+                      }
+                    },
+                    {
+                      "name": "load_date",
+                      "value": {
+                        "value": "@utcNow()",
+                        "type": "Expression"
+                      }
+                    }
+                  ],
+                  "storeSettings": {
+                    "type": "LakehouseReadSettings",
+                    "recursive": false,
+                    "enablePartitionDiscovery": false
+                  },
+                  "datasetSettings": {
+                    "type": "Excel",
+                    "typeProperties": {
+                      "location": {
+                        "type": "LakehouseLocation",
+                        "folderPath": {
+                          "value": "@item().source_folder",
+                          "type": "Expression"
+                        },
+                        "fileName": {
+                          "value": "@item().source_file_name",
+                          "type": "Expression"
+                        }
+                      },
+                      "sheetName": {
+                        "value": "@item().source_sheet_name",
+                        "type": "Expression"
+                      },
+                      "firstRowAsHeader": true
+                    },
+                    "schema": [],
+                    "linkedService": {
+                      "name": "bronze_lakehouse_files",
+                      "properties": {
+                        "type": "Lakehouse",
+                        "typeProperties": {
+                          "workspaceId": {
+                            "value": "@pipeline().libraryVariables.Environment_bronze_data_workspace_id",
+                            "type": "Expression"
+                          },
+                          "artifactId": {
+                            "value": "@pipeline().libraryVariables.Environment_bronze_lakehouse_id",
+                            "type": "Expression"
+                          },
+                          "rootFolder": "Files"
+                        },
+                        "annotations": []
+                      }
+                    },
+                    "annotations": []
+                  }
+                },
+                "sink": {
+                  "type": "LakehouseTableSink",
+                  "tableActionOption": "OverwriteSchema",
+                  "applyVOrder": true,
+                  "partitionOption": "None",
+                  "datasetSettings": {
+                    "type": "LakehouseTable",
+                    "typeProperties": {
+                      "table": {
+                        "value": "@item().destination_table_name",
+                        "type": "Expression"
+                      }
+                    },
+                    "schema": [],
+                    "linkedService": {
+                      "name": "bronze_lakehouse",
+                      "properties": {
+                        "type": "Lakehouse",
+                        "typeProperties": {
+                          "workspaceId": {
+                            "value": "@pipeline().libraryVariables.Environment_bronze_data_workspace_id",
+                            "type": "Expression"
+                          },
+                          "artifactId": {
+                            "value": "@pipeline().libraryVariables.Environment_bronze_lakehouse_id",
+                            "type": "Expression"
+                          },
+                          "rootFolder": "Tables"
+                        },
+                        "annotations": []
+                      }
+                    },
+                    "annotations": []
+                  }
+                },
+                "translator": {
+                  "type": "TabularTranslator",
+                  "typeConversion": true,
+                  "typeConversionSettings": {
+                    "allowDataTruncation": true,
+                    "treatBooleanAsNumber": false
+                  }
+                },
+                "enableStaging": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "ForEach_Append",
+        "type": "ForEach",
+        "dependsOn": [
+          {
+            "activity": "Append",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "isSequential": false,
+          "items": {
+            "value": "@activity('Append').output.value",
+            "type": "Expression"
+          },
+          "activities": [
+            {
+              "name": "Append_Copy",
+              "type": "Copy",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureInput": false,
+                "secureOutput": false
+              },
+              "typeProperties": {
+                "source": {
+                  "type": "ExcelSource",
+                  "additionalColumns": [
+                    {
+                      "name": "source_file",
+                      "value": {
+                        "value": "@concat(item().source_folder, '/', item().source_file_name)",
+                        "type": "Expression"
+                      }
+                    },
+                    {
+                      "name": "load_date",
+                      "value": {
+                        "value": "@utcNow()",
+                        "type": "Expression"
+                      }
+                    }
+                  ],
+                  "storeSettings": {
+                    "type": "LakehouseReadSettings",
+                    "recursive": false,
+                    "enablePartitionDiscovery": false
+                  },
+                  "datasetSettings": {
+                    "type": "Excel",
+                    "typeProperties": {
+                      "location": {
+                        "type": "LakehouseLocation",
+                        "folderPath": {
+                          "value": "@item().source_folder",
+                          "type": "Expression"
+                        },
+                        "fileName": {
+                          "value": "@item().source_file_name",
+                          "type": "Expression"
+                        }
+                      },
+                      "sheetName": {
+                        "value": "@item().source_sheet_name",
+                        "type": "Expression"
+                      },
+                      "firstRowAsHeader": true
+                    },
+                    "schema": [],
+                    "linkedService": {
+                      "name": "bronze_lakehouse_files",
+                      "properties": {
+                        "type": "Lakehouse",
+                        "typeProperties": {
+                          "workspaceId": {
+                            "value": "@pipeline().libraryVariables.Environment_bronze_data_workspace_id",
+                            "type": "Expression"
+                          },
+                          "artifactId": {
+                            "value": "@pipeline().libraryVariables.Environment_bronze_lakehouse_id",
+                            "type": "Expression"
+                          },
+                          "rootFolder": "Files"
+                        },
+                        "annotations": []
+                      }
+                    },
+                    "annotations": []
+                  }
+                },
+                "sink": {
+                  "type": "LakehouseTableSink",
+                  "tableActionOption": "Append",
+                  "applyVOrder": true,
+                  "partitionOption": "None",
+                  "datasetSettings": {
+                    "type": "LakehouseTable",
+                    "typeProperties": {
+                      "table": {
+                        "value": "@item().destination_table_name",
+                        "type": "Expression"
+                      }
+                    },
+                    "schema": [],
+                    "linkedService": {
+                      "name": "bronze_lakehouse",
+                      "properties": {
+                        "type": "Lakehouse",
+                        "typeProperties": {
+                          "workspaceId": {
+                            "value": "@pipeline().libraryVariables.Environment_bronze_data_workspace_id",
+                            "type": "Expression"
+                          },
+                          "artifactId": {
+                            "value": "@pipeline().libraryVariables.Environment_bronze_lakehouse_id",
+                            "type": "Expression"
+                          },
+                          "rootFolder": "Tables"
+                        },
+                        "annotations": []
+                      }
+                    },
+                    "annotations": []
+                  }
+                },
+                "translator": {
+                  "type": "TabularTranslator",
+                  "typeConversion": true,
+                  "typeConversionSettings": {
+                    "allowDataTruncation": true,
+                    "treatBooleanAsNumber": false
+                  }
+                },
+                "enableStaging": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "Commit_Condition",
+        "type": "IfCondition",
+        "dependsOn": [
+          {
+            "activity": "ForEach_Overwrite",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          },
+          {
+            "activity": "ForEach_Append",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "expression": {
+            "value": "@greater(activity('Incremental_Ready').output.FilteredItemsCount, 0)",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [
+            {
+              "name": "Commit_Watermarks",
+              "type": "TridentNotebook",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.12:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 30,
+                "secureInput": false,
+                "secureOutput": false
+              },
+              "typeProperties": {
+                "notebookId": "5c4c3fd6-c187-5e22-867c-e497146eafbc",
+                "workspaceId": "00000000-0000-0000-0000-000000000000",
+                "parameters": {
+                  "rows_json": {
+                    "value": {
+                      "value": "@string(activity('Incremental_Ready').output.value)",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "mode": {
+                    "value": "commit",
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ],
+          "ifFalseActivities": []
+        }
+      },
+      {
+        "name": "Missing files",
+        "type": "IfCondition",
+        "dependsOn": [
+          {
+            "activity": "Commit_Condition",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "expression": {
+            "value": "@greater(length(json(variables('incremental_result')).failed), 0)",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [
+            {
+              "name": "Fail missing files",
+              "type": "Fail",
+              "dependsOn": [],
+              "typeProperties": {
+                "message": {
+                  "value": "@concat('Files not found for: ', join(json(variables('incremental_result')).failed, ', '))",
+                  "type": "Expression"
+                },
+                "errorCode": "404"
+              }
+            }
+          ],
+          "ifFalseActivities": []
+        }
+      }
+    ],
+    "parameters": {
+      "tables": {
+        "type": "array",
+        "defaultValue": []
+      },
+      "source": {
+        "type": "string",
+        "defaultValue": ""
+      },
+      "orchestrator": {
+        "type": "string",
+        "defaultValue": ""
+      }
+    },
+    "variables": {
+      "incremental_result": {
+        "type": "String",
+        "defaultValue": "{\"ready\":[],\"failed\":[]}"
+      }
+    },
+    "libraryVariables": {
+      "Environment_control_workspace_id": {
+        "type": "String",
+        "variableName": "control_workspace_id",
+        "libraryName": "Environment"
+      },
+      "Environment_control_lakehouse_id": {
+        "type": "String",
+        "variableName": "control_lakehouse_id",
+        "libraryName": "Environment"
+      },
+      "Environment_bronze_data_workspace_id": {
+        "type": "String",
+        "variableName": "bronze_data_workspace_id",
+        "libraryName": "Environment"
+      },
+      "Environment_bronze_lakehouse_id": {
+        "type": "String",
+        "variableName": "bronze_lakehouse_id",
+        "libraryName": "Environment"
+      }
+    }
+  }
+}

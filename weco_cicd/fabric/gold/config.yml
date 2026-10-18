@@ -1,0 +1,24 @@
+# fabric-cicd deployment config for the Gold code workspace.
+# The same folder deploys to every environment: the key is the --target_env,
+# and must match the value set name in the 'Environment' variable library.
+#   fab deploy --config fabric/gold/config.yml --target_env dev
+core:
+  workspace:
+    dev: DEV_TrialEneko_Gold
+    pro: PRO_TrialEneko_Gold
+
+  repository_directory: "."
+
+  item_types_in_scope:
+    - Notebook
+    - DataPipeline
+
+publish:
+  skip:
+    dev: false    # merge to main deploys dev
+    pro: false    # release/* deploys pro after the approval
+
+unpublish:
+  skip:
+    dev: false
+    pro: false

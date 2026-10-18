@@ -1,41 +1,69 @@
-# Next steps: Fabric CI/CD (resume here)
+# Next steps (resume here)
 
-*Updated 2026-10-18. Full design: [fabric-cicd-impact-validation-brief.md](fabric-cicd-impact-validation-brief.md). Approach: Jake Duddy, "Fabric-CICD in Practice - Groundwork" (Evaluation Context).*
+*Updated 2026-10-18. Restart prompt: "Read weco_cicd/NEXT_STEPS.md and continue with step N."*
 
-## The three repos
+## Where we are
 
-| Repo (Desktop / GitHub `enekoegiguren/...`) | Job | State |
-|---|---|---|
-| `fabric_architecture_deployment` | provisions workspaces, lakehouses, access and the `Environment` variable library | done, run against the real tenant |
-| `fabric_medallion_architecture` | the Fabric items: readiness example (control tables, bronze XLSX extractor, orchestrators, silver/gold examples), one folder per workspace with `config.yml` | written, **not deployed to Fabric yet** |
-| `fabric_cicd` | pipeline templates (`v0.1.0`) + example `deploy-main` / `deploy-release`; later `ci/` (impact, run, contracts) | written, **not run in Azure DevOps yet** |
+| Repo | State |
+|---|---|
+| `fabric_architecture_deployment` (GitHub) | done; trial run from the local copy `fabric_architecture_deployment_trial` (not in git): 18 workspaces `DEV_/PRO_TrialEneko_*`, `Environment` libraries with `pro` value set and every workspace/lakehouse name and id, `spn-fabric-admin` Admin everywhere |
+| `fabric_medallion_architecture` (GitHub, `v0.1.0`) | the base: items + Azure Pipelines + GitHub Actions |
+| `fabric_cicd` (GitHub) | the guide + design brief; later `ci/` |
+| **`CICD TESTING/weco_cicd`** (this) | copy of the base for Azure DevOps, pointing at the trial workspaces. **Nothing deployed to Fabric yet; no pipeline registered yet** |
 
-`weco_cicd` (this folder) will be the project repo: items copied from `fabric_medallion_architecture` under `weco_cicd/fabric/`, thin pipelines from `fabric_cicd/examples` pointing at a tag.
+Decisions: environments `dev` / `pro` (never `prod`); one folder per workspace, no folder per environment; dev and pro never git-connected; per-environment values in the `Environment` library; fabric-cicd pinned `1.4.0`, Fabric CLI `1.7.0`.
 
-## Decisions taken
+## Step 1 - First deployment to trial DEV (by hand)
 
-- Environments are **`dev` and `pro`** (never `prod`). Names numbered in flow order: `00_Control`, `01_Bronze`, `02_Silver`, `03_Gold`, `04_Semantic`, `05_Reporting` (lakehouses too).
-- **No folder per environment.** One folder per workspace; `config.yml` maps `dev` / `pro` to workspaces. What is in pro = the last `release/*` deployed.
-- **dev and pro are never git-connected**; only `feature/*` workspaces use git sync, workspace -> branch.
-- Per-environment values live in the **`Environment` variable library** (names and ids of every workspace and lakehouse), owned by `fabric_architecture_deployment`. Items never hardcode ids; items in other workspaces are resolved by name at run time. `parameter.yml` only for gaps (semantic model SQL endpoint, connections).
-- Data workspaces / lakehouses are not deployed by the CI/CD.
-- CI platform: Azure DevOps. Templates repo referenced by tag.
+```powershell
+cd "C:\Users\e.eguiguren\Desktop\CICD TESTING\weco_cicd"
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe tools\deploy.py --env dev --layers control silver gold
+.\.venv\Scripts\python.exe tools\deploy.py --env dev --layers bronze
+```
 
-## Trial environment (sandbox)
+- Browser sign-in with the account that owns the trial workspaces (`--tenant-id <guid>` if it asks for the wrong tenant).
+- Check in Fabric: `DEV_TrialEneko_Control` has `1_Orchestration` (3 notebooks) and `2_Control Tables` (2); `DEV_TrialEneko_Bronze` has `1_ETL/XLSX` (3 pipelines) and `Utils/XLSX_Load_Helper`; silver and gold have their notebook in `1_ETL`. `Utils/Environment` and the lakehouses are untouched (only Notebook and DataPipeline are in scope).
+- Open `1.2. Load XLSX First or Full Load`: no red warnings, `ListOfTables` connection shows the `Environment_control_*` library variables. Open `1. Load XLSX`: both branches point to 1.1 / 1.2.
+- **If bronze fails** (`InvalidDefinition`, `BadRequest`): send the error / `fabric_cicd.error.log`. The fix goes in `fabric_medallion_architecture/tools/generate_bronze_pipelines.py`, then copy the regenerated JSON here.
 
-`fabric_architecture_deployment_trial` (local only), project `TrialEneko`, trial capacity `9d6265a9-1ae7-4455-bebf-e0969c20506f`: 18 workspaces `DEV_/PRO_TrialEneko_{Control,Bronze,Bronze_Data,Silver,...}` (unnumbered on purpose), SPN `spn-fabric-admin` Admin on all, libraries with value sets default (dev) / `pro`.
+## Step 2 - Run it in DEV
 
-## Step by step from here
+```powershell
+.\.venv\Scripts\python.exe tools\upload_sample_data.py --workspace DEV_TrialEneko_Bronze_Data --lakehouse DEV_TrialEneko_Bronze_LH
+```
 
-1. **Deploy the medallion items to trial DEV** from a local machine: `python tools/deploy.py --env dev` in `fabric_medallion_architecture`. First time Fabric sees the pipeline JSON (Excel source, library variables in lakehouse connections): expect fixes.
-2. Upload sample data (`tools/upload_sample_data.py`), run `ControlTable_Bronze`, `ControlTable_Notebooks`, then `ORCH_Main` (`full_load = '1'`, then `'0'`).
-3. Set up `weco_cicd`: copy the items, set `config.yml` names, copy the pipelines (`fabricRoot: weco_cicd/fabric`, trigger path `weco_cicd/fabric/`).
-4. Azure DevOps one-time setup (see `fabric_cicd/README.md`): SPNs + WIF service connections (`sc-fabric-deploy-nonprod`, `sc-fabric-deploy-pro`), GitHub service connection to `fabric_cicd` (or mirror it to Azure Repos), environments `fabric-dev` / `fabric-pro` (approval + exclusive lock), tenant settings, SPNs as Contributor via `access`.
-5. First pipeline runs: merge to `main` -> dev; cut `release/*` -> approval -> pro (into empty PRO workspaces).
-6. Then the brief: `DISCOVERY.md`, `ci/impact` (reads `controltable_notebooks`), `ci/run`, contracts.
+In `DEV_TrialEneko_Control`, run in order:
+
+1. `ControlTable_Bronze` -> `controltable_bronze` in the control lakehouse
+2. `ControlTable_Notebooks` -> `controltable_notebooks`
+3. `ORCH_Main` with `full_load = '1'` -> `xlsx_customers` / `xlsx_sales` in bronze, `dt_customer` in silver and gold
+4. `ORCH_Main` again with `full_load = '0'` -> `sales.xlsx` skipped (unchanged), `customers.xlsx` reloaded
+
+## Step 3 - Azure DevOps one-time setup
+
+Project `SALTODWH/CICD TESTING`:
+
+1. **Service connections** (*Project settings -> Service connections -> Azure Resource Manager -> Workload identity federation*): `sc-fabric-deploy-nonprod`, `sc-fabric-deploy-pro` (names already in `.azure-pipelines/variables.yml`). Note each app registration's client id.
+2. **Fabric**: tenant setting *Service principals can call Fabric public APIs* includes both SPNs (via a group). Add them under `access` in `fabric_architecture_deployment_trial/config/architecture.yaml` (non-prod Contributor on DEV, pro Contributor on PRO, using `environments:` filters) and run its `deploy`.
+3. **Environments** (*Pipelines -> Environments*): `fabric-dev`, `fabric-pro`; on `fabric-pro` add **Approvals** and **Exclusive lock**.
+4. **Pipelines** (*Pipelines -> Create pipeline -> Azure Repos Git -> CICD TESTING -> Existing Azure Pipelines YAML file*): `/weco_cicd/.azure-pipelines/deploy-main.yml` and `/weco_cicd/.azure-pipelines/deploy-release.yml`; name them `deploy-main`, `deploy-release`.
+5. **Authorise** (*service connection -> Security -> Pipeline permissions*): both pipelines on `sc-fabric-deploy-nonprod`, only `deploy-release` on `sc-fabric-deploy-pro`.
+
+## Step 4 - First pipeline runs
+
+1. Run `deploy-main` by hand (or merge a change under `weco_cicd/fabric/` to `main`): it republishes DEV over step 1. Check the log for the pinned versions; open points below.
+2. `git checkout -b release/2026.10 && git push -u origin release/2026.10` -> `deploy-release` waits for the approval -> approve -> PRO fills from empty.
+3. In PRO, run `ControlTable_*` and `ORCH_Main` against PRO data (upload sample data to `PRO_TrialEneko_Bronze_Data` first).
+
+## Step 5 - Feature workspace and the brief
+
+- A feature workspace git-connected to a `feature/*` branch (Git folder `weco_cicd/fabric/<layer>`), PR to `main`.
+- Then the brief (`docs/fabric-cicd-impact-validation-brief.md`): `DISCOVERY.md`, `ci/impact` (reads `controltable_notebooks`), `ci/run`, contracts, `pr-validate`.
 
 ## Open points
 
-- `ms-fabric-cli`: the local package index only shows `0.1.10`; templates pin `1.7.0`. Check on the hosted agent; fall back to fabric-cicd's `deploy_with_config` if needed.
+- `ms-fabric-cli==1.7.0`: the local package index only lists `0.1.10`; check on the hosted agent. If `fab deploy` is not available, switch the deploy step to fabric-cicd's `deploy_with_config` (what `tools/deploy.py` uses).
 - `fab deploy --force`: confirm the flag exists in the pinned CLI.
-- Prompt to restart: *"Read weco_cicd/NEXT_STEPS.md and continue with step N."*
+- Bronze pipeline JSON (Excel source, library variables in lakehouse connections) is unproven until step 1.
