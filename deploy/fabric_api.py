@@ -206,6 +206,14 @@ def validate_config(target: str, workspaces: Dict[str, str], config: dict) -> li
         if not isinstance(v, str):
             errors.append(f"sparkProperties['{k}'] must be a string (\"{str(v).lower()}\"), got {v!r}")
 
+    # Properties for one workspace only (e.g. V-Order only in gold): key = workspace name in workspaces_<target>.json
+    for label, ws_props in (config.get("workspaceSparkProperties") or {}).items():
+        if label not in workspaces:
+            errors.append(f"workspaceSparkProperties: '{label}' is not in workspaces_{target}.json")
+        for k, v in (ws_props or {}).items():
+            if not isinstance(v, str):
+                errors.append(f"workspaceSparkProperties['{label}']['{k}'] must be a string, got {v!r}")
+
     compute = config.get("compute", {})
     unknown = set(compute) - set(workspaces)
     if unknown:

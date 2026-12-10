@@ -60,7 +60,7 @@
   //
   // Other common ones (check they exist on your runtime):
   //   "spark.fabric.resourceProfile": "writeHeavy"   (writeHeavy | readHeavyForSpark | readHeavyForPBI)
-  //   "spark.sql.parquet.vorder.default": "true"     (V-Order, if Power BI Direct Lake reads the tables)
+  //   "spark.sql.parquet.vorder.default": "true"     (V-Order: only where Direct Lake reads, see workspaceSparkProperties)
   //   "spark.databricks.delta.optimizeWrite.enabled": "true"
   //   "spark.sql.session.timeZone": "Europe/Madrid"
   // ------------------------------------------------------------------ //
@@ -75,6 +75,25 @@
     "spark.microsoft.delta.optimize.fileLevelTarget.enabled": "true",
     "spark.databricks.delta.properties.defaults.enableDeletionVectors": "true",
     "spark.microsoft.delta.snapshot.driverMode.enabled": "true"
+  },
+
+  // ------------------------------------------------------------------ //
+  // SPARK PROPERTIES OF ONE WORKSPACE -- added to sparkProperties (and they
+  // win on a repeated key). Key = workspace name in workspaces_dev.json.
+  // Only used when "sparkProperties" exists.
+  //
+  // V-Order only in gold: Power BI Direct Lake reads V-Ordered Parquet
+  // faster (better compression, faster cold queries), but writing it costs
+  // more (~15 %) and it's off by default in new workspaces. Bronze and
+  // silver don't pay for it. It applies to what is written from then on:
+  // overwrite loads get it on their next run; append tables and tables
+  // written by Python notebooks (delta-rs can't V-Order) need
+  // OPTIMIZE <table> VORDER from Spark.
+  // ------------------------------------------------------------------ //
+  "workspaceSparkProperties": {
+    "dev_insidemicrosoftfabric_ws_gold": {
+      "spark.sql.parquet.vorder.default": "true"
+    }
   },
 
   // ------------------------------------------------------------------ //

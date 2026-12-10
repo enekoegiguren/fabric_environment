@@ -28,6 +28,13 @@
     "spark.microsoft.delta.snapshot.driverMode.enabled": "true"
   },
 
+  // Gold only: V-Order for Power BI Direct Lake (see environment_dev.jsonc).
+  "workspaceSparkProperties": {
+    "pro_insidemicrosoftfabric_ws_gold": {
+      "spark.sql.parquet.vorder.default": "true"
+    }
+  },
+
   // Key = workspace name in workspaces_pro.json. {} = leave as is.
   "compute": {
     "pro_insidemicrosoftfabric_ws_control": {},

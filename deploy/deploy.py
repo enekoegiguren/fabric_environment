@@ -17,7 +17,7 @@ For each workspace in workspaces_<target>.json:
          normal deploy, which uploads the wheel again and publishes). Without
          the flag it fails before touching anything.
   3. Replace the old wheel with the new one in staging
-  4. Stage sparkProperties + compute.<workspace>, only if something changed
+  4. Stage sparkProperties (+ workspaceSparkProperties.<workspace>) + compute.<workspace>, only if something changed
   5. Publish (3-6 min) and wait
   6. Set it as the workspace's default Environment
   7. Activate the Variable Library value set for this target
@@ -105,6 +105,17 @@ def build_compute_patch(current: dict, spark_properties, compute: dict) -> dict:
     return patch
 
 
+def spark_properties_for(config: dict, label: str):
+    """
+    The common sparkProperties plus workspaceSparkProperties.<label> (these win on a repeated key).
+    None if the file has no sparkProperties: then deploy.py doesn't manage any workspace's properties.
+    """
+    common = config.get("sparkProperties")
+    if common is None:
+        return None
+    return {**common, **((config.get("workspaceSparkProperties") or {}).get(label) or {})}
+
+
 def ensure_runtime(client: FabricClient, ws_id: str, env_id: str, current: dict, wanted: str,
                    allow_change: bool) -> dict:
     """
@@ -157,7 +168,7 @@ def deploy_workspace(client: FabricClient, label: str, ws_id: str, whl: Path, co
             return
         raise
 
-    patch = build_compute_patch(current, config.get("sparkProperties"), config.get("compute", {}).get(label, {}))
+    patch = build_compute_patch(current, spark_properties_for(config, label), config.get("compute", {}).get(label, {}))
     if patch:
         patch_spark_compute(client, ws_id, env_id, patch)
         print(f"    [+] Staged: {', '.join(patch)}")
@@ -300,6 +311,10 @@ def main():
     if args.validate_only:
         print(f"[ok] {args.target}: {len(workspaces)} workspaces, runtime {config['runtimeVersion']}, "
               f"{len(config.get('sparkProperties') or {})} Spark properties")
+        for label in workspaces:
+            extra = sorted(set(spark_properties_for(config, label) or {}) - set(config.get("sparkProperties") or {}))
+            if extra:
+                print(f"     {label}: + {', '.join(extra)}")
         return
     if not args.whl or not args.whl.exists():
         raise SystemExit(f"Wheel not found: {args.whl} (build it with: python -m build)")
