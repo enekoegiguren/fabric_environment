@@ -63,7 +63,7 @@ fabric_environment/
 | # | What | Scope | Defined in | Seen in Fabric |
 |---|---|---|---|---|
 | 1 | Runtime | Per stage (dev / pro) | `runtimeVersion` | Environment > Runtime |
-| 2 | Spark properties | Per stage | `sparkProperties` | Environment > Spark compute > Spark properties |
+| 2 | Spark properties | Per stage, plus per workspace | `sparkProperties`, `workspaceSparkProperties.<workspace>` | Environment > Spark compute > Spark properties |
 | 3 | Spark pool and compute | Per workspace | `compute.<workspace>` | Environment > Spark compute > Compute |
 | 4 | NEE | Per stage | `"spark.native.enabled": "true"` in `sparkProperties` | Environment > Spark compute > Acceleration |
 | 5 | Enterprise functions (`.whl`) | Every workspace | `src/fabric_utils` + `version` in `pyproject.toml` | Environment > Custom libraries |
@@ -91,6 +91,16 @@ On the first deploy the Environment is still empty, so `deploy.py` sets the runt
 | `spark.microsoft.delta.snapshot.driverMode.enabled` | Set it | On by default |
 
 Runtime 2.0 is in public preview: re-check defaults against Microsoft Learn before moving production to it. The comments in `environment_dev.jsonc` list other common properties (resource profile, V-Order, timezone), and `deploy/examples/environment_runtime_2_0.jsonc` shows a 2.0 file.
+
+A property that only one workspace needs goes in `workspaceSparkProperties.<workspace>`: it's added to `sparkProperties` and wins on a repeated key. The example files use it for **V-Order only in gold**. Power BI Direct Lake reads V-Ordered Parquet faster, but writing it costs more (Microsoft quotes around 15 %) and it's off by default in new workspaces, so bronze and silver don't pay for it. It only applies to what's written from then on: overwrite loads get it on their next run; append tables and tables written by Python notebooks (delta-rs can't write V-Order) need `OPTIMIZE <table> VORDER` from Spark.
+
+```jsonc
+"workspaceSparkProperties": {
+  "pro_insidemicrosoftfabric_ws_gold": {
+    "spark.sql.parquet.vorder.default": "true"
+  }
+}
+```
 
 A config that only one notebook or one read needs stays in code, scoped so it doesn't leak into the rest of the session:
 
