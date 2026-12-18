@@ -1,6 +1,0 @@
-# The only values to edit to run the pipelines.
-variables:
-  # deploy-main (dev), and the test stage of deploy-release when it exists
-  serviceConnectionNonProd: sc-fabric-deploy-nonprod
-  # the pro stage of deploy-release only
-  serviceConnectionPro: sc-fabric-deploy-pro

@@ -1,5 +1,0 @@
-__pycache__/
-*.pyc
-.venv/
-.env
-fabric_cicd.error.log
