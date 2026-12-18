@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 # looks for in the Environment (fabric_enterprise_utils-<version>-py3-none-any.whl).
 # The package you import in notebooks is still `fabric_utils`.
 name = "fabric-enterprise-utils"
-version = "0.2.0"
+version = "0.0.1"
 description = "Shared connections, functions and Spark helpers for Microsoft Fabric notebooks, deployed as a custom Environment library (Spark notebooks) and from a lakehouse folder (Python notebooks)."
 requires-python = ">=3.10"
 

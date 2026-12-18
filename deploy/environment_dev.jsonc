@@ -45,7 +45,7 @@
   //     the runtime, then the normal deploy). Changing it without that
   //     sequence fails with LibraryManagementError.
   // ------------------------------------------------------------------ //
-  "runtimeVersion": "1.3",
+  "runtimeVersion": "2.0",
 
   // ------------------------------------------------------------------ //
   // SPARK PROPERTIES -- applied when every session using this Environment
@@ -117,8 +117,22 @@
   // runs on sample data and shouldn't burn capacity units. Production
   // (environment_pro.jsonc) is sized for the real volumes.
   "compute": {
-    "dev_insidemicrosoftfabric_ws_control": {},
-    "dev_insidemicrosoftfabric_ws_bronze": {},
+    "dev_insidemicrosoftfabric_ws_control": {
+      "instancePool": {"name": "Starter Pool", "type": "Workspace"},
+      "driverCores": 4,
+      "driverMemory": "28g",
+      "executorCores": 4,
+      "executorMemory": "28g",
+      "dynamicExecutorAllocation": {"enabled": true, "minExecutors": 1, "maxExecutors": 2}
+    },
+    "dev_insidemicrosoftfabric_ws_bronze": {
+      "instancePool": {"name": "Starter Pool", "type": "Workspace"},
+      "driverCores": 4,
+      "driverMemory": "28g",
+      "executorCores": 4,
+      "executorMemory": "28g",
+      "dynamicExecutorAllocation": {"enabled": true, "minExecutors": 1, "maxExecutors": 2}
+    },
     "dev_insidemicrosoftfabric_ws_silver": {
       "instancePool": {"name": "Starter Pool", "type": "Workspace"},
       "driverCores": 4,
@@ -127,6 +141,13 @@
       "executorMemory": "28g",
       "dynamicExecutorAllocation": {"enabled": true, "minExecutors": 1, "maxExecutors": 2}
     },
-    "dev_insidemicrosoftfabric_ws_gold": {}
+    "dev_insidemicrosoftfabric_ws_gold": {
+      "instancePool": {"name": "Starter Pool", "type": "Workspace"},
+      "driverCores": 4,
+      "driverMemory": "28g",
+      "executorCores": 4,
+      "executorMemory": "28g",
+      "dynamicExecutorAllocation": {"enabled": true, "minExecutors": 1, "maxExecutors": 2}
+    }
   }
 }

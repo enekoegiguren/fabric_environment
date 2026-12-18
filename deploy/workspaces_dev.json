@@ -1,6 +1,6 @@
 {
-  "dev_insidemicrosoftfabric_ws_control": "00000000-0000-0000-0000-000000000001",
-  "dev_insidemicrosoftfabric_ws_bronze": "00000000-0000-0000-0000-000000000002",
-  "dev_insidemicrosoftfabric_ws_silver": "00000000-0000-0000-0000-000000000003",
-  "dev_insidemicrosoftfabric_ws_gold": "00000000-0000-0000-0000-000000000004"
+  "dev_insidemicrosoftfabric_ws_control": "edbc1322-8fab-4806-8d8d-922233f4d9a5",
+  "dev_insidemicrosoftfabric_ws_bronze": "96f0f424-dea3-4281-9f8e-9db369a4b99a",
+  "dev_insidemicrosoftfabric_ws_silver": "5dd9005c-49b3-4cea-a406-180015025382",
+  "dev_insidemicrosoftfabric_ws_gold": "e3c42feb-a980-4804-a3d2-e44518946ddd"
 }
