@@ -84,6 +84,7 @@ if FABRIC_UTILS_ENGINE == "spark":
 
     # --- Your enterprise functions: shared business rules ---
     from fabric_utils.business import add_surrogate_key
+    from fabric_utils.ejemplo import hello_world
 
 else:
     # --- Python notebooks: DuckDB reads, deltalake writes ---
