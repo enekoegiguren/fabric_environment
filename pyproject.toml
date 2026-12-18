@@ -17,7 +17,16 @@ requires-python = ">=3.10"
 # runtime, so they are NOT declared here. Neither are duckdb, pyarrow and
 # deltalake (python mode): they ship with the Fabric Python runtime, and
 # Python notebooks install this wheel with --no-deps anyway.
-dependencies = []
+dependencies = [
+    "msal",
+    "python-dateutil",
+    "databricks-sdk==0.76.0",
+    "databricks-sql-connector==4.2.3",
+    "google-ads==35.1.0",
+    "linkedin-api-client",
+    "google-analytics-data==0.18.19",
+    "semantic-link-labs==0.15.2",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
